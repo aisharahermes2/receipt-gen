@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Receipt Generator</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #e94560;
+    --accent-hover: #d63851;
+    --input-bg: #0d1117;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 1fr 1fr; gap: 0; min-height: 100vh; }
+  .editor { padding: 24px; overflow-y: auto; border-right: 1px solid var(--border); }
+  .preview-wrapper { padding: 24px; overflow-y: auto; background: #f5f5f5; }
+
+  /* Editor styles */
+  h1 { font-size: 20px; margin-bottom: 20px; color: var(--accent); }
+  h2 { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 20px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .field input, .field textarea { width: 100%; padding: 8px 10px; background: var(--input-bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; font-family: inherit; }
+  .field input:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
+  .field textarea { resize: vertical; min-height: 60px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Items table */
+  .items-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  .items-table th { font-size: 11px; color: var(--muted); text-align: left; padding: 4px 6px; font-weight: 500; }
+  .items-table td { padding: 3px; }
+  .items-table input { width: 100%; padding: 6px 8px; background: var(--input-bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 13px; }
+  .items-table input:focus { outline: none; border-color: var(--accent); }
+  .items-table .col-desc { width: 45%; }
+  .items-table .col-qty { width: 12%; }
+  .items-table .col-price { width: 20%; }
+  .items-table .col-action { width: 8%; }
+  .items-table .col-period { width: 15%; }
+  .btn-row { display: flex; gap: 8px; margin-top: 6px; }
+
+  /* Buttons */
+  .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; transition: background .15s; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-accent:hover { background: var(--accent-hover); }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--muted); color: var(--text); }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn-danger { background: transparent; color: #f85149; border: 1px solid #f8514933; }
+  .btn-danger:hover { background: #f8514922; }
+  .export-bar { display: flex; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+  /* Preview — receipt paper */
+  .receipt-paper {
+    max-width: 800px; margin: 0 auto; background: #fff; color: #222;
+    padding: 40px; font-family: Arial, sans-serif; line-height: 1.6;
+    box-shadow: 0 2px 20px rgba(0,0,0,.3); border-radius: 4px;
+    font-size: 14px;
+  }
+  .receipt-paper h1 { font-size: 28px; color: #222; margin-bottom: 24px; }
+  .receipt-paper .header { display: flex; justify-content: space-between; margin-bottom: 30px; }
+  .receipt-paper .company-info, .receipt-paper .bill-to { width: 48%; white-space: pre-line; }
+  .receipt-paper .receipt-info { margin-bottom: 30px; border-bottom: 1px solid #ccc; padding-bottom: 15px; }
+  .receipt-paper .receipt-info p { margin: 4px 0; }
+  .receipt-paper .amount { font-size: 24px; font-weight: bold; margin: 20px 0; }
+  .receipt-paper table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+  .receipt-paper th, .receipt-paper td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+  .receipt-paper th { background-color: #f5f5f5; font-weight: 600; }
+  .receipt-paper .totals { margin-top: 20px; text-align: right; }
+  .receipt-paper .totals p { margin: 4px 0; }
+  .receipt-paper .payment-history { margin-top: 40px; }
+  .receipt-paper .payment-history h3 { margin-bottom: 10px; }
+  .receipt-paper .footer { margin-top: 40px; font-size: 12px; color: #666; }
+  .receipt-paper .note { font-size: 13px; color: #555; margin: 16px 0; }
+  .receipt-paper .payment-address { font-size: 13px; margin: 12px 0; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .editor { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- EDITOR PANEL -->
+  <div class="editor">
+    <h1>📄 Receipt Generator</h1>
+
+    <h2>Receipt Info</h2>
+    <div class="row">
+      <div class="field"><label>Invoice Number</label><input id="invoiceNum" value="INV-001"></div>
+      <div class="field"><label>Receipt Number</label><input id="receiptNum" value="RCP-001"></div>
+    </div>
+    <div class="field"><label>Date Paid</label><input id="datePaid" type="date"></div>
+
+    <h2>Your Company</h2>
+    <div class="field"><label>Company Name</label><input id="companyName" value="Your Company, LLC"></div>
+    <div class="field"><label>Address</label><textarea id="companyAddr">123 Main Street
+City, State 12345
+United States</textarea></div>
+    <div class="field"><label>Email</label><input id="companyEmail" value="billing@company.com"></div>
+
+    <h2>Bill To</h2>
+    <div class="field"><label>Client / Organization</label><input id="clientName" value="Client Name"></div>
+    <div class="field"><label>Address</label><textarea id="clientAddr">456 Client Ave
+City, State 67890
+Country</textarea></div>
+    <div class="field"><label>Email</label><input id="clientEmail" value="client@email.com"></div>
+
+    <h2>Line Items</h2>
+    <table class="items-table">
+      <thead><tr>
+        <th class="col-desc">Description</th>
+        <th class="col-period">Period</th>
+        <th class="col-qty">Qty</th>
+        <th class="col-price">Unit Price</th>
+        <th class="col-action"></th>
+      </tr></thead>
+      <tbody id="itemsBody">
+        <tr>
+          <td><input class="item-desc" value="Product / Service"></td>
+          <td><input class="item-period" placeholder="optional"></td>
+          <td><input class="item-qty" type="number" value="1" min="1"></td>
+          <td><input class="item-price" type="number" value="100.00" step="0.01"></td>
+          <td><button class="btn btn-danger btn-sm" onclick="removeItem(this)">✕</button></td>
+        </tr>
+      </tbody>
+    </table>
+    <button class="btn btn-ghost btn-sm" onclick="addItem()">+ Add Item</button>
+
+    <h2>Payment</h2>
+    <div class="row">
+      <div class="field"><label>Payment Method</label><input id="payMethod" value="Visa - 1234"></div>
+      <div class="field"><label>Currency Symbol</label><input id="currency" value="$"></div>
+    </div>
+    <div class="field"><label>Check Payment Address (optional)</label><textarea id="payAddress" placeholder="Leave empty to hide">Company, LLC
+P.O. Box 12345
+City, ST 12345</textarea></div>
+    <div class="field"><label>Note (optional)</label><textarea id="payNote" placeholder="Leave empty to hide">While we prefer electronic payment methods, any checks must be sent to the address below.</textarea></div>
+
+    <div class="export-bar">
+      <button class="btn btn-accent" onclick="exportHTML()">⬇ Export HTML</button>
+      <button class="btn btn-ghost" onclick="printReceipt()">🖨 Print / PDF</button>
+    </div>
+  </div>
+
+  <!-- PREVIEW PANEL -->
+  <div class="preview-wrapper">
+    <div class="receipt-paper" id="receiptPreview"></div>
+  </div>
+</div>
+
+<script>
+// Init date
+document.getElementById('datePaid').valueAsDate = new Date();
+
+// Live update on any input
+document.addEventListener('input', render);
+
+function val(id) { return document.getElementById(id).value.trim(); }
+
+function getItems() {
+  const rows = document.querySelectorAll('#itemsBody tr');
+  const items = [];
+  rows.forEach(r => {
+    const desc = r.querySelector('.item-desc').value.trim();
+    const period = r.querySelector('.item-period').value.trim();
+    const qty = parseFloat(r.querySelector('.item-qty').value) || 0;
+    const price = parseFloat(r.querySelector('.item-price').value) || 0;
+    if (desc) items.push({ desc, period, qty, price });
+  });
+  return items;
+}
+
+function fmt(n, cur) {
+  return cur + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function render() {
+  const items = getItems();
+  const cur = val('currency') || '$';
+  const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
+
+  const datePaid = val('datePaid');
+  const dateStr = datePaid ? new Date(datePaid + 'T00:00:00').toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' }) : '';
+
+  let itemsHTML = items.map(i => {
+    const descHTML = i.period
+      ? `${esc(i.desc)}<br><small>${esc(i.period)}</small>`
+      : esc(i.desc);
+    return `<tr><td>${descHTML}</td><td>${i.qty}</td><td>${fmt(i.price, cur)}</td><td>${fmt(i.qty * i.price, cur)}</td></tr>`;
+  }).join('');
+
+  const payAddress = val('payAddress');
+  const payNote = val('payNote');
+
+  const html = `
+    <h1>Receipt</h1>
+    <div class="receipt-info">
+      <p><strong>Invoice number:</strong> ${esc(val('invoiceNum'))}</p>
+      <p><strong>Receipt number:</strong> ${esc(val('receiptNum'))}</p>
+      <p><strong>Date paid:</strong> ${esc(dateStr)}</p>
+    </div>
+    <div class="header">
+      <div class="company-info"><strong>${esc(val('companyName'))}</strong>\n${esc(val('companyAddr'))}\n${esc(val('companyEmail'))}</div>
+      <div class="bill-to"><strong>Bill to</strong>\n${esc(val('clientName'))}\n${esc(val('clientAddr'))}\n${esc(val('clientEmail'))}</div>
+    </div>
+    <div class="amount">${fmt(subtotal, cur)} paid on ${esc(dateStr)}</div>
+    ${payNote ? `<p class="note">${esc(payNote)}</p>` : ''}
+    ${payAddress ? `<div class="payment-address"><strong>PAYMENT ADDRESS:</strong><br>${esc(payAddress)}</div>` : ''}
+    <table>
+      <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+      <tbody>${itemsHTML}</tbody>
+    </table>
+    <div class="totals">
+      <p><strong>Subtotal:</strong> ${fmt(subtotal, cur)}</p>
+      <p><strong>Total:</strong> ${fmt(subtotal, cur)}</p>
+      <p><strong>Amount paid:</strong> ${fmt(subtotal, cur)}</p>
+    </div>
+    <div class="payment-history">
+      <h3>Payment History</h3>
+      <table>
+        <thead><tr><th>Payment method</th><th>Date</th><th>Amount paid</th><th>Receipt number</th></tr></thead>
+        <tbody><tr><td>${esc(val('payMethod'))}</td><td>${esc(dateStr)}</td><td>${fmt(subtotal, cur)}</td><td>${esc(val('receiptNum'))}</td></tr></tbody>
+      </table>
+    </div>
+    <div class="footer">Page 1 of 1</div>
+  `;
+  document.getElementById('receiptPreview').innerHTML = html;
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function addItem() {
+  const tbody = document.getElementById('itemsBody');
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><input class="item-desc" placeholder="Description"></td>
+    <td><input class="item-period" placeholder="optional"></td>
+    <td><input class="item-qty" type="number" value="1" min="1"></td>
+    <td><input class="item-price" type="number" value="0.00" step="0.01"></td>
+    <td><button class="btn btn-danger btn-sm" onclick="removeItem(this)">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+}
+
+function removeItem(btn) {
+  const rows = document.querySelectorAll('#itemsBody tr');
+  if (rows.length <= 1) return; // keep at least 1
+  btn.closest('tr').remove();
+  render();
+}
+
+function exportHTML() {
+  const content = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>Receipt - ${val('receiptNum')}</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; line-height: 1.6; }
+  .header { display: flex; justify-content: space-between; margin-bottom: 30px; }
+  .company-info, .bill-to { width: 48%; white-space: pre-line; }
+  .receipt-info { margin-bottom: 30px; border-bottom: 1px solid #ccc; padding-bottom: 15px; }
+  .receipt-info p { margin: 4px 0; }
+  .amount { font-size: 24px; font-weight: bold; margin: 20px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+  th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+  th { background-color: #f5f5f5; }
+  .totals { margin-top: 20px; text-align: right; }
+  .totals p { margin: 4px 0; }
+  .payment-history { margin-top: 40px; }
+  .footer { margin-top: 40px; font-size: 12px; color: #666; }
+</style></head><body>${document.getElementById('receiptPreview').innerHTML}</body></html>`;
+
+  const blob = new Blob([content], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `receipt-${val('receiptNum')}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function printReceipt() {
+  const preview = document.getElementById('receiptPreview').innerHTML;
+  const win = window.open('', '_blank');
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Receipt</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; line-height: 1.6; color: #222; }
+    .header { display: flex; justify-content: space-between; margin-bottom: 30px; }
+    .company-info, .bill-to { width: 48%; white-space: pre-line; }
+    .receipt-info { margin-bottom: 30px; border-bottom: 1px solid #ccc; padding-bottom: 15px; }
+    .receipt-info p { margin: 4px 0; }
+    .amount { font-size: 24px; font-weight: bold; margin: 20px 0; }
+    table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+    th { background-color: #f5f5f5; }
+    .totals { margin-top: 20px; text-align: right; }
+    .totals p { margin: 4px 0; }
+    .payment-history { margin-top: 40px; }
+    .footer { margin-top: 40px; font-size: 12px; color: #666; }
+  </style></head><body>${preview}</body></html>`);
+  win.document.close();
+  win.print();
+}
+
+// Initial render
+render();
+</script>
+</body>
+</html>
